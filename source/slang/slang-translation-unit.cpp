@@ -124,14 +124,28 @@ void TranslationUnitRequest::addSource(IArtifact* sourceArtifact, SourceFile* so
     _addSourceFile(sourceFile);
 }
 
-void TranslationUnitRequest::addIncludedSourceFileIfNotExist(SourceFile* sourceFile)
+void TranslationUnitRequest::addIncludedSourceFileIfNotExist(
+    SourceFile* sourceFile,
+    SourceLoc includeLoc)
 {
+    // A file reached first through `#include` can be `__include`d later, so record the location
+    // even when the file is already present.
+    if (includeLoc.isValid())
+        m_includeLocs.addIfNotExists(sourceFile, includeLoc);
+
     if (m_includedFileSet.contains(sourceFile))
         return;
 
     sourceFile->setIncludedFile();
     m_sourceFiles.add(sourceFile);
     m_includedFileSet.add(sourceFile);
+}
+
+SourceLoc TranslationUnitRequest::getIncludeLoc(SourceFile* sourceFile)
+{
+    SourceLoc includeLoc;
+    m_includeLocs.tryGetValue(sourceFile, includeLoc);
+    return includeLoc;
 }
 
 PathInfo TranslationUnitRequest::_findSourcePathInfo(IArtifact* artifact)
