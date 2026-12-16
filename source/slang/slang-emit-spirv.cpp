@@ -10586,7 +10586,12 @@ struct SPIRVEmitContext : public SourceEmitterBase, public SPIRVEmitSharedContex
             return debugFuncInfo;
         }
 
-        auto scope = findDebugScope(debugFunc);
+        // The parent is the compilation unit lowering recorded for the function, which after
+        // linking need not be the entry point's. IR deserialized from a module that lacks the
+        // operand keeps the module-level scope (the entry point's unit) so its functions still
+        // get debug info. Below the Standard debug level neither scope exists.
+        auto compilationUnit = debugFunc ? debugFunc->getCompilationUnit() : nullptr;
+        auto scope = compilationUnit ? ensureInst(compilationUnit) : findDebugScope(debugFunc);
         if (!scope)
             return nullptr;
 

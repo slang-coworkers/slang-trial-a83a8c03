@@ -51,6 +51,7 @@ public:
         m_sourceArtifacts.clear();
         m_sourceFiles.clear();
         m_includedFileSet.clear();
+        m_includeLocs.clear();
     }
 
     /// Add a source artifact
@@ -59,7 +60,13 @@ public:
     /// Add both the artifact and the sourceFile.
     void addSource(IArtifact* sourceArtifact, SourceFile* sourceFile);
 
-    void addIncludedSourceFileIfNotExist(SourceFile* sourceFile);
+    /// Add a file that `#include`, `__include` or `implementing` pulled into the translation unit.
+    /// `includeLoc` is the `__include` or `implementing` declaration that names the file. A
+    /// `#include` passes none, because the file's SourceView already records the directive.
+    void addIncludedSourceFileIfNotExist(SourceFile* sourceFile, SourceLoc includeLoc = SourceLoc());
+
+    /// The first `includeLoc` recorded for `sourceFile`, or an invalid location when none was.
+    SourceLoc getIncludeLoc(SourceFile* sourceFile);
 
     // The entry points associated with this translation unit
     List<RefPtr<EntryPoint>> const& getEntryPoints() { return module->getEntryPoints(); }
@@ -112,6 +119,8 @@ protected:
 
     // Track all the included source files added in m_sourceFiles
     HashSet<SourceFile*> m_includedFileSet;
+
+    Dictionary<SourceFile*, SourceLoc> m_includeLocs;
 };
 
 } // namespace Slang

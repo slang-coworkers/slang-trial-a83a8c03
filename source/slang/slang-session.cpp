@@ -2065,7 +2065,7 @@ Linkage::IncludeResult Linkage::findAndIncludeFile(
     // Add the included source file to the translation unit so that it appears in
     // getSourceFiles() and gets a DebugSource during IR lowering (needed for
     // IRDebugLocationDecoration / IRDebugFuncDecoration on declarations from __include'd files).
-    translationUnit->addIncludedSourceFileIfNotExist(sourceFile);
+    translationUnit->addIncludedSourceFileIfNotExist(sourceFile, loc);
 
     result.fileDecl = fileDecl;
     result.isNew = true;

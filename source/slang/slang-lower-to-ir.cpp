@@ -517,6 +517,12 @@ struct SharedIRGenContext
 
     Dictionary<SourceFile*, IRInst*> mapSourceFileToDebugSourceInst;
     Dictionary<String, IRInst*> mapSourcePathToDebugSourceInst;
+
+    // Keyed by path rather than SourceFile*: a literate file is parsed through synthetic
+    // SourceFiles that share its path.
+    Dictionary<String, IRInst*> mapSourcePathToDebugCompilationUnitInst;
+    Dictionary<String, SourceLoc> mapSourcePathToIncludeLoc;
+
     Dictionary<IRInst*, DebugSourceLineColumnCache> mapDebugSourceToLineColumnCache;
 
     Dictionary<IntVal*, IRInst*> mapSpecConstValToIRInst;
@@ -9759,6 +9765,33 @@ IRInst* getOrEmitDebugSource(IRGenContext* context, SourceLoc loc)
     return debugSourceInst;
 }
 
+/// Find the `IRDebugCompilationUnit` that owns the code at `loc`: the unit of the translation-unit
+/// file that pulled the code in. An included file has no unit of its own, so the search follows
+/// each `#include` directive (recorded on the file's SourceView) and each `__include` or
+/// `implementing` declaration (recorded on the translation unit) out to the file that names it.
+/// Returns null below the Standard debug level, where no units are emitted, and for code from a
+/// file outside this translation unit, such as a declaration imported from another module.
+static IRInst* findDebugCompilationUnit(IRGenContext* context, SourceLoc loc)
+{
+    auto sourceManager = context->getLinkage()->getSourceManager();
+    while (auto sourceView = sourceManager->findSourceView(loc))
+    {
+        loc = sourceView->getInitiatingSourceLoc();
+        if (loc.isValid())
+            continue;
+
+        auto sourcePath = sourceView->getSourceFile()->getPathInfo().getMostUniqueIdentity();
+        IRInst* compilationUnit = nullptr;
+        if (context->shared->mapSourcePathToDebugCompilationUnitInst.tryGetValue(
+                sourcePath,
+                compilationUnit))
+            return compilationUnit;
+        if (!context->shared->mapSourcePathToIncludeLoc.tryGetValue(sourcePath, loc))
+            return nullptr;
+    }
+    return nullptr;
+}
+
 static DebugSourceLineColumnCache _buildDebugSourceLineColumnCache(IRInst* debugSourceInst)
 {
     DebugSourceLineColumnCache cache;
@@ -14689,7 +14722,8 @@ struct DeclLoweringVisitor : DeclVisitor<DeclLoweringVisitor, LoweredValInfo>
                     locationDecor->getLine(),
                     locationDecor->getCol(),
                     locationDecor->getSource(),
-                    debugType);
+                    debugType,
+                    findDebugCompilationUnit(context, irFunc->sourceLoc));
 
                 // Add a decoration to link the function to its debug function
                 getBuilder()->addDecoration(irFunc, kIROp_DebugFuncDecoration, debugFuncCallee);
@@ -15452,9 +15486,19 @@ RefPtr<IRModule> generateIRForTranslationUnit(
             // non-included source file. This makes the IR the source of truth for which
             // source files are compilation units, removing the need for heuristics during
             // SPIR-V emission.
-            if (context->debugInfoLevel >= DebugInfoLevel::Standard && !source->isIncludedFile())
+            if (context->debugInfoLevel >= DebugInfoLevel::Standard)
             {
-                builder->emitDebugCompilationUnit(debugSource);
+                auto sourcePath = source->getPathInfo().getMostUniqueIdentity();
+                if (!source->isIncludedFile())
+                {
+                    context->shared->mapSourcePathToDebugCompilationUnitInst[sourcePath] =
+                        builder->emitDebugCompilationUnit(debugSource);
+                }
+                else if (auto includeLoc = translationUnit->getIncludeLoc(source);
+                         includeLoc.isValid())
+                {
+                    context->shared->mapSourcePathToIncludeLoc[sourcePath] = includeLoc;
+                }
             }
         }
     }
