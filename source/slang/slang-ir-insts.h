@@ -2816,6 +2816,11 @@ struct IRDebugFunction : IRInst
     IRInst* getCol() { return getOperand(2); }
     IRInst* getFile() { return getOperand(3); }
     IRInst* getDebugType() { return getOperand(4); }
+
+    /// The `IRDebugCompilationUnit` of the translation-unit file that defines the function, which
+    /// after linking need not be the entry point's. Null when none was recorded: below the
+    /// Standard debug level no compilation units exist, and serialized IR may lack the operand.
+    IRInst* getCompilationUnit() { return getOperandCount() > 5 ? getOperand(5) : nullptr; }
 };
 
 FIDDLE()
@@ -3678,7 +3683,8 @@ $(type_info.return_type) $(type_info.method_name)(
         IRInst* line,
         IRInst* col,
         IRInst* file,
-        IRInst* debugType);
+        IRInst* debugType,
+        IRInst* compilationUnit);
 
     /// Emit an LiveRangeStart instruction indicating the referenced item is live following this
     /// instruction
